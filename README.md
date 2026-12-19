@@ -1,6 +1,39 @@
-# 研阶 StudyStep
+# StudyStep｜高并发在线课程与测评平台
 
-研阶是一个在线课程与测评平台。学员领取限量课券，核销后学习课程并参加测验。教师维护课程、活动、题库和考试，系统异步发券与阅卷。
+研阶（StudyStep）面向高校教学与企业培训，覆盖限量课券领取、核销解锁讲义、课程测验、在线答题及成绩查询。项目拆分课程券与考试服务，通过 RocketMQ 异步发券与阅卷，并提供 JMeter 场景和数据库对账脚本。
+
+![StudyStep 学员课程页面，展示解锁后的讲义和课程测验](docs/screenshots/course-learning.jpg)
+
+本地演示环境中，学员核销课券后可阅读或下载讲义，并进入课程测验。
+
+## 技术栈
+
+- **后端与微服务**　Java 17、Spring Boot 3.5、Spring Cloud Gateway、Spring Cloud Alibaba（Nacos）、Spring Security、JWT、MyBatis-Plus
+- **数据与并发**　MySQL 8、Redis 7、Lua、Redisson
+- **消息与任务**　RocketMQ 5.3、事务 Outbox、XXL-Job 3
+- **前端**　Vue 3、TypeScript、Vite、Pinia、Element Plus、ECharts
+- **测试与部署**　JMeter 5.6、Maven、Docker Compose
+
+## 主要功能
+
+### 学员端
+
+- 浏览课程、领取限量课券、查询异步发券状态及核销记录
+- 按课程权益读取或下载讲义，参加关联测验或通用考试
+- 在线答题、自动保存、倒计时交卷及成绩查询
+
+### 教学工作台
+
+- 管理课程和讲义，发布或结束课券活动，查看库存及发券进度
+- 管理账号与角色、维护题库及 Excel 导入导出、组卷并发布考试
+- 批阅主观题，查看考试数据和成绩统计
+
+### 并发处理与消息可靠性
+
+- Redis Lua 短时频控，MySQL 条件扣减和唯一约束保障限量领券
+- 领取申请与发券 Outbox 同事务提交，RocketMQ 异步发券，通过状态校验实现幂等消费
+- 课程摘要使用旁路缓存，通过 Redisson 分布式锁和双检控制热点回源
+- 行锁与答案版本校验协调保存和交卷，延迟消息及补偿任务处理超时交卷和未完成阅卷
 
 ## 本地启动
 
@@ -16,9 +49,9 @@ docker compose ps
 | [http://localhost:8085](http://localhost:8085) | 学员与管理页面 |
 | [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health) | 网关健康检查 |
 | [http://localhost:8088/xxl-job-admin](http://localhost:8088/xxl-job-admin) | 本地 XXL-Job 管理台 |
- 
+
 端口可在 `.env` 中用 `WEB_PORT`、`GATEWAY_PORT`、`XXL_ADMIN_PORT` 调整。模板为 `.env.example`。应用监听在本机回环地址，数据库、Redis、Nacos 和 RocketMQ 在 Compose 网络内。示例密码和服务密钥用于本地演示。首轮 MySQL 初始化会创建两个业务库、演示课程、课程活动和 XXL-Job 表。旧 ExamForge 的数据卷独立于 StudyStep 命名空间。
- 
+
 | 身份 | 用户名 | 密码 |
 | --- | --- | --- |
 | 学员 | student | Student@123 |
@@ -102,7 +135,7 @@ python performance/run-course-flow.py --jmeter-home D:/Tools/apache-jmeter-5.6.3
 | `performance/` | 课程券 JMX、命令行启动与数据库验收。 |
 
 抢券成功受理时，库存扣减、领取申请和 Outbox 在一个数据库事务内提交。消息可重投，消费者以领取申请行锁和用户券唯一键保证幂等。核销和课程权限写入也在一个本地事务中完成。课程内容和开考入口分别校验课程权限。已开始的考试可继续作答。Cache Aside 缓存课程摘要及对外展示字段，业务权益和库存由数据库判断。
- 
+
 ```powershell
 mvn test
 cd frontend
