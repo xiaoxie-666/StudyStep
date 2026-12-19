@@ -1,0 +1,22 @@
+# Java / Maven
+backend/target/
+backend/logs/
+*.log
+# Node
+frontend/node_modules/
+frontend/dist/
+# IDE
+.idea/
+.vscode/
+*.iml
+# Local environment
+.env
+.DS_Store
+
+backups/
+performance-test-exam-id.txt
+ExamForge_JMeter_Performance/results/
+ExamForge_JMeter_Performance/config/exam-id.txt
+.maven-cache/
+**/target/
+performance/results/

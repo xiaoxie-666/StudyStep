@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+<hashTree><TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="StudyStep course coupon to grade">
+<elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments"><collectionProp name="Arguments.arguments"/></elementProp>
+</TestPlan>
+<hashTree><ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Learners">
+<stringProp name="ThreadGroup.on_sample_error">stopthread</stringProp>
+<elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController"><boolProp name="LoopController.continue_forever">false</boolProp><stringProp name="LoopController.loops">1</stringProp></elementProp>
+<stringProp name="ThreadGroup.num_threads">${__P(threads,20)}</stringProp><stringProp name="ThreadGroup.ramp_time">${__P(ramp,15)}</stringProp>
+</ThreadGroup>
+<hashTree><CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="One distinct account per learner">
+<stringProp name="filename">${__P(users,users.csv)}</stringProp><stringProp name="fileEncoding">UTF-8</stringProp><stringProp name="variableNames">login,password</stringProp><stringProp name="delimiter">,</stringProp><boolProp name="recycle">false</boolProp><boolProp name="stopThread">true</boolProp><boolProp name="quotedData">false</boolProp><stringProp name="shareMode">shareMode.all</stringProp>
+</CSVDataSet>
+<hashTree></hashTree>
+<ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="StudyStep Gateway">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.domain">${__P(host,127.0.0.1)}</stringProp><stringProp name="HTTPSampler.port">${__P(port,8080)}</stringProp><stringProp name="HTTPSampler.protocol">http</stringProp><stringProp name="HTTPSampler.connect_timeout">5000</stringProp><stringProp name="HTTPSampler.response_timeout">25000</stringProp><stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
+</ConfigTestElement>
+<hashTree></hashTree>
+<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON requests">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Content-Type</stringProp><stringProp name="Header.value">application/json</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="01 Login">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"><elementProp name="" elementType="HTTPArgument"><boolProp name="HTTPArgument.always_encode">false</boolProp><stringProp name="Argument.value">{"username":"${login}","password":"${password}"}</stringProp><stringProp name="Argument.metadata">=</stringProp></elementProp></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/auth/login</stringProp><stringProp name="HTTPSampler.method">POST</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp><boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    if (!data?.token || data?.role != 'STUDENT') throw new IllegalStateException('Student token missing')
+    vars.put('token', data.token)
+    vars.put('issued', 'false')
+    vars.put('claimPolls', '0')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="02 Verify material locked">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/courses/${__P(course,1)}</stringProp><stringProp name="HTTPSampler.method">GET</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+    if (data?.unlocked != false || data.lesson != null) throw new IllegalStateException('Material visible before redeem')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="03 Claim course coupon">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/coupon-activities/${__P(activity,1)}/claims</stringProp><stringProp name="HTTPSampler.method">POST</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+    if (!(prev.getResponseCode() in ['200','202']) || !data?.id) throw new IllegalStateException('Claim not accepted')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<WhileController guiclass="WhileControllerGui" testclass="WhileController" testname="Wait for coupon issuance">
+<stringProp name="WhileController.condition">${__groovy(vars.get('issued') != 'true')}</stringProp>
+</WhileController>
+<hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="04 Poll issued coupon">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/coupon-activities/${__P(activity,1)}/my-claim</stringProp><stringProp name="HTTPSampler.method">GET</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Poll interval">
+<stringProp name="ConstantTimer.delay">1500</stringProp>
+</ConstantTimer>
+<hashTree></hashTree>
+<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    int count = Integer.parseInt(vars.get('claimPolls')) + 1
+    vars.put('claimPolls', count.toString())
+    if (!(data?.status in ['PENDING','ISSUED'])) throw new IllegalStateException('Unexpected claim state')
+    if (data.status == 'ISSUED') vars.put('issued', 'true')
+    else if (count >= 90) throw new IllegalStateException('Timed out waiting for issuance')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="05 Find issued coupon">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/my-coupons</stringProp><stringProp name="HTTPSampler.method">GET</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    def found = data.find { it.courseId.toString() == props.getProperty('course', '1') && it.status == 'UNUSED' }
+    if (!found) throw new IllegalStateException('Usable coupon missing')
+    vars.put('coupon', found.id.toString())
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="06 Redeem coupon">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/my-coupons/${coupon}/redeem</stringProp><stringProp name="HTTPSampler.method">POST</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+    if (data?.unlocked != true || data.courseId.toString() != props.getProperty('course', '1')) throw new IllegalStateException('Entitlement missing')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="07 Read protected material">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/courses/${__P(course,1)}</stringProp><stringProp name="HTTPSampler.method">GET</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+    if (data?.unlocked != true || !data.lesson?.contains('STUDYSTEP_LOAD_MATERIAL')) throw new IllegalStateException('Protected material missing')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="08 Start course exam">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/candidate/exams/${__P(exam,1)}/start</stringProp><stringProp name="HTTPSampler.method">POST</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    if (prev.getResponseCode() != '200' || data?.status != 'IN_PROGRESS' || data.questions.size() != Integer.parseInt(props.getProperty('questions', '4')))
+        throw new IllegalStateException('Unexpected exam snapshot')
+    vars.put('attempt', data.attemptId.toString())
+    vars.put('questionsJson', groovy.json.JsonOutput.toJson(data.questions))
+    vars.put('questionIndex', '0')
+    vars.put('graded', 'false')
+    vars.put('gradePolls', '0')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="Save each exam question">
+<boolProp name="LoopController.continue_forever">false</boolProp><stringProp name="LoopController.loops">${__P(questions,4)}</stringProp>
+</LoopController>
+<hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="09 Save answer">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"><elementProp name="" elementType="HTTPArgument"><boolProp name="HTTPArgument.always_encode">false</boolProp><stringProp name="Argument.value">${answerBody}</stringProp><stringProp name="Argument.metadata">=</stringProp></elementProp></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/candidate/attempts/${attempt}/answers</stringProp><stringProp name="HTTPSampler.method">PUT</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp><boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Select next exam question">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+def question = new groovy.json.JsonSlurper().parseText(vars.get('questionsJson'))[Integer.parseInt(vars.get('questionIndex'))]
+def option = question.options ? question.options[0].toString() : 'study'
+def answer = option.contains('.') ? option.substring(0, option.indexOf('.')).trim() : option
+vars.put('answerBody', groovy.json.JsonOutput.toJson([questionId: question.questionId, answer: answer, version: question.version]))
+]]></stringProp>
+</JSR223PreProcessor>
+<hashTree></hashTree>
+<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    if (data?.version != 1) throw new IllegalStateException('Answer version not committed')
+    vars.put('questionIndex', (Integer.parseInt(vars.get('questionIndex')) + 1).toString())
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree></hashTree>
+<HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="10 Submit exam">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/candidate/attempts/${attempt}/submit</stringProp><stringProp name="HTTPSampler.method">POST</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+    if (prev.getResponseCode() != '200') throw new IllegalStateException('Submit failed')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree>
+<WhileController guiclass="WhileControllerGui" testclass="WhileController" testname="Wait for final grade">
+<stringProp name="WhileController.condition">${__groovy(vars.get('graded') != 'true')}</stringProp>
+</WhileController>
+<hashTree><HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="11 Poll completed grade">
+<elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"></collectionProp></elementProp><stringProp name="HTTPSampler.path">/api/candidate/results</stringProp><stringProp name="HTTPSampler.method">GET</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+</HTTPSamplerProxy>
+<hashTree><ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Poll interval">
+<stringProp name="ConstantTimer.delay">2000</stringProp>
+</ConstantTimer>
+<hashTree></hashTree>
+<HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Session Authorization">
+<collectionProp name="HeaderManager.headers"><elementProp name="" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp></collectionProp>
+</HeaderManager>
+<hashTree></hashTree>
+<JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Validate business response">
+<stringProp name="scriptLanguage">groovy</stringProp><stringProp name="cacheKey">true</stringProp>
+<stringProp name="script"><![CDATA[
+try {
+    def payload = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (payload.code != 0) throw new IllegalStateException('API business code ' + payload.code)
+    def data = payload.data
+
+    int count = Integer.parseInt(vars.get('gradePolls')) + 1
+    vars.put('gradePolls', count.toString())
+    def grade = data.find { it.attemptId.toString() == vars.get('attempt') }
+    if (grade?.status == 'COMPLETED') vars.put('graded', 'true')
+    else if (count >= 90) throw new IllegalStateException('Timed out waiting for final grade')
+} catch (Exception failure) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(failure.getMessage())
+}
+]]></stringProp>
+</JSR223Assertion>
+<hashTree></hashTree></hashTree></hashTree></hashTree></hashTree></hashTree>
+</jmeterTestPlan>

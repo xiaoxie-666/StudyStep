@@ -1,0 +1,10 @@
+**/target
+**/node_modules
+**/dist
+**/results
+**/logs
+**/.env
+.git
+backups
+*.zip
+.maven-cache

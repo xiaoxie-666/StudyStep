@@ -1,0 +1,36 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: course-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER:localhost:8848}
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+  datasource:
+    url: ${COURSE_DB_URL:jdbc:mysql://localhost:3307/studystep_course?connectionTimeZone=Asia/Shanghai}
+    username: ${COURSE_DB_USER:studystep_course}
+    password: ${COURSE_DB_PASSWORD:course-local-only}
+    hikari:
+      maximum-pool-size: ${COURSE_DB_POOL:16}
+      connection-timeout: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 300ms
+  jackson:
+    time-zone: Asia/Shanghai
+rocketmq:
+  name-server: ${ROCKETMQ_NAME_SERVER:localhost:9876}
+  producer:
+    group: studystep-course-publisher
+    send-message-timeout: 2000
+    retry-times-when-send-failed: 0
+studystep:
+  jwt-secret: ${JWT_SECRET:StudyStep-local-Jwt-secret-replace-in-deployment}
+  internal-key: ${INTERNAL_KEY:StudyStep-local-service-key-replace-in-deployment}
+  coupon-topic: studystep-course-coupon-issue
+  outbox-delay: 300
+  reconcile-delay: 15000

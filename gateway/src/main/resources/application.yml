@@ -1,0 +1,21 @@
+server:
+  port: 8090
+spring:
+  application:
+    name: studystep-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER:localhost:8848}
+        register-enabled: false
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 30s
+studystep:
+  gateway:
+    claims-per-second: ${CLAIMS_PER_SECOND:900}
+    exam-uri: ${EXAM_ROUTE:lb://exam-service}
+    course-uri: ${COURSE_ROUTE:lb://course-service}
