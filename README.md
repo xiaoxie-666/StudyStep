@@ -3,7 +3,7 @@
 研阶（StudyStep）面向高校教学与企业培训，覆盖限量课券领取、核销解锁讲义、课程测验、在线答题及成绩查询。项目拆分课程券与考试服务，通过 RocketMQ 异步发券与阅卷，并提供 JMeter 场景和数据库对账脚本。
 
 ![StudyStep 学员课程页面，展示解锁后的讲义和课程测验](docs/screenshots/course-learning.jpg)
-全部示例图可在 [docs/screenshots](./docs/evaluation/screenshots/) 中查看。
+全部示例图可在 [docs/screenshots](./docs/screenshots/) 中查看。
 
 本地演示环境中，学员核销课券后可阅读或下载讲义，并进入课程测验。
 
